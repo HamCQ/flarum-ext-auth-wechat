@@ -23,6 +23,8 @@ use Flarum\User\LoginProvider;
 use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use NomisCZ\OAuth2\Client\Provider\WeChatOffical;
+use Flarum\Http\RequestUtil;
+use HamCQ\WeChatAuth\BindingHistory;
 
 class WeChatLinkController implements RequestHandlerInterface
 {
@@ -56,7 +58,8 @@ class WeChatLinkController implements RequestHandlerInterface
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $actor = $request->getAttribute('actor');
+        $actor = RequestUtil::getActor($request);
+        $actor->assertRegistered();
         $actorLoginProviders = $actor->loginProviders()->where('provider', 'wechat')->first();
 
         if ($actorLoginProviders) {
@@ -132,10 +135,14 @@ class WeChatLinkController implements RequestHandlerInterface
             return $this->makeResponse('already_used');
         }
 
-        $created = $actor->loginProviders()->create([
-            'provider' => 'wechat',
-            'identifier' => $user->getUnionId()
-        ]);
+        $created = $actor->getConnection()->transaction(function () use ($actor, $user, $request) {
+            $binding = $actor->loginProviders()->create([
+                'provider' => 'wechat',
+                'identifier' => $user->getUnionId()
+            ]);
+            BindingHistory::record($binding, 'bind', $request);
+            return $binding;
+        });
 
         if($isMobile){
             return $this->makeWXResponse($protocol.$_SERVER['HTTP_HOST']);
@@ -153,8 +160,8 @@ class WeChatLinkController implements RequestHandlerInterface
 
     public function makeWXResponse($url): HtmlResponse
     {
-        $content = `<meta name="viewport" content="width=device-width,user-scalable=no,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0">
-        绑定成功，正在跳转......`
+        $content = '<meta name="viewport" content="width=device-width,user-scalable=no,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0">
+        绑定成功，正在跳转......'
         ;
         $content .= "<script>window.location.href ='".$url."/settings'</script>";
 

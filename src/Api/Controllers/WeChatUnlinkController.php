@@ -16,6 +16,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Laminas\Diactoros\Response\EmptyResponse;
+use Flarum\Http\RequestUtil;
+use HamCQ\WeChatAuth\BindingHistory;
 
 class WeChatUnlinkController implements RequestHandlerInterface
 {
@@ -26,14 +28,18 @@ class WeChatUnlinkController implements RequestHandlerInterface
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $actor = $request->getAttribute('actor');
-        $actorLoginProviders = $actor->loginProviders()->where('provider', 'wechat')->first();
-
-        if (!$actorLoginProviders) {
+        $actor = RequestUtil::getActor($request);
+        $actor->assertRegistered();
+        $deleted = $actor->getConnection()->transaction(function () use ($actor, $request) {
+            $binding = $actor->loginProviders()->where('provider', 'wechat')->lockForUpdate()->first();
+            if (!$binding) return false;
+            BindingHistory::record($binding, 'unbind', $request);
+            $binding->delete();
+            return true;
+        });
+        if (!$deleted) {
             return new EmptyResponse(StatusCodeInterface::STATUS_BAD_REQUEST);
         }
-
-        $actorLoginProviders->delete();
 
         return new EmptyResponse(StatusCodeInterface::STATUS_OK);
     }

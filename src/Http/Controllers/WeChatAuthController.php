@@ -133,7 +133,8 @@ class WeChatAuthController implements RequestHandlerInterface
                 }
             },
             $isMobile,
-            $protocol.$_SERVER['HTTP_HOST']
+            $protocol.$_SERVER['HTTP_HOST'],
+            $request
         );
     }
 }

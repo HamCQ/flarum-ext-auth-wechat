@@ -12,6 +12,8 @@ use Flarum\User\User;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\HtmlResponse;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use HamCQ\WeChatAuth\BindingHistory;
 
 class WXRespFactoryController extends ResponseFactory{
 /**
@@ -32,7 +34,8 @@ class WXRespFactoryController extends ResponseFactory{
         string $identifier, 
         callable $configureRegistration,
         bool $isMobile = false,
-        string $url = ""
+        string $url = "",
+        ?ServerRequestInterface $request = null
         ): ResponseInterface
     {
         if ($user = LoginProvider::logIn($provider, $identifier)) {
@@ -44,7 +47,10 @@ class WXRespFactoryController extends ResponseFactory{
         $provided = $registration->getProvided();
 
         if (! empty($provided['email']) && $user = User::where(Arr::only($provided, 'email'))->first()) {
-            $user->loginProviders()->create(compact('provider', 'identifier'));
+            $user->getConnection()->transaction(function () use ($user, $provider, $identifier, $request) {
+                $binding = $user->loginProviders()->create(compact('provider', 'identifier'));
+                BindingHistory::record($binding, 'bind', $request);
+            });
 
             return $this->makeLoggedInResponse($user, $isMobile, $url);
         }

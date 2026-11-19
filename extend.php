@@ -19,6 +19,7 @@ use HamCQ\WeChatAuth\Api\Controllers\WeChatUnlinkController;
 use FoF\Components\Extend\AddFofComponents;
 
 return [
+    (new Extend\Middleware('api'))->add(BindingHistory::class),
     new AddFofComponents(),
 
     (new Extend\Frontend('forum'))
